@@ -225,7 +225,10 @@ class GroomingTools:
             return {"ok": True, "date": date_iso[:10], "timezone": tz_name, "slots": [],
                     "message": "We're closed that day. Please pick another date."}
 
-        busy = self.calendar.list_busy(date_iso, tz_name)
+        try:
+            busy = self.calendar.list_busy(date_iso, tz_name)
+        except Exception as exc:  # noqa: BLE001 - return a tool-readable setup error
+            return _calendar_error(exc)
         current = at(date_iso, open_h, 0, tz_name)
         end_of_day = at(date_iso, close_h, 0, tz_name)
         right_now = now(tz_name)
@@ -276,7 +279,10 @@ class GroomingTools:
         end_dt = add_minutes(start_dt, svc.duration_min)
 
         # Re-check the slot against the calendar before committing.
-        busy = self.calendar.list_busy(start_iso, tz_name)
+        try:
+            busy = self.calendar.list_busy(start_iso, tz_name)
+        except Exception as exc:  # noqa: BLE001 - return a tool-readable setup error
+            return _calendar_error(exc)
         if any(b_start < end_dt and start_dt < b_end for b_start, b_end in busy):
             return {
                 "ok": False,
@@ -293,9 +299,12 @@ class GroomingTools:
             f"Pet: {pet.pet_name if pet else '-'} ({pet.breed if pet else '-'})\n"
             f"Booked via {brand.brand_name or 'grooming bot'}."
         )
-        event_id = self.calendar.create_event(
-            summary, to_iso(start_dt), to_iso(end_dt), description, tz_name
-        )
+        try:
+            event_id = self.calendar.create_event(
+                summary, to_iso(start_dt), to_iso(end_dt), description, tz_name
+            )
+        except Exception as exc:  # noqa: BLE001 - surface a clean, actionable error
+            return _calendar_error(exc)
 
         # 2) Appointments row. On failure, roll the calendar event back.
         appt = Appointment(
@@ -386,3 +395,17 @@ def _to_float(value) -> float | None:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _calendar_error(exc: Exception) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "reason": "calendar_error",
+        "detail": str(exc),
+        "hint": (
+            "Google Calendar OAuth may not be authorized, or the configured "
+            "GOOGLE_CALENDAR_CREDENTIALS_FILE/GOOGLE_CALENDAR_TOKEN_FILE may be invalid. "
+            "Run scripts/setup_calendar.py and authorize the Google account that should "
+            "receive booking events."
+        ),
+    }

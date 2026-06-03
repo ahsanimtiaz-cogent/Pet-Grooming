@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 import discord
+from google.genai import errors as genai_errors
 
 from ..agent.gemini_agent import GeminiAgent
 from ..agent.session import SessionStore
@@ -56,6 +57,10 @@ class GroomingBot(discord.Client):
         try:
             async with message.channel.typing():
                 reply = await self.agent.handle(session, content)
+        except genai_errors.APIError as exc:  # model overloaded / transient
+            log.warning("Gemini unavailable for user %s: %s", message.author.id, exc)
+            reply = ("I'm experiencing high demand right now and couldn't think that through. "
+                     "Please send that again in a few seconds 🙏")
         except Exception:  # noqa: BLE001 - never crash the bot on one message
             log.exception("agent failed for user %s", message.author.id)
             reply = "Sorry, something went wrong on my end — could you try that again?"

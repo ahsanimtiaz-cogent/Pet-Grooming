@@ -25,8 +25,10 @@ from google.genai import types
 
 log = logging.getLogger("pet_grooming.agent")
 
-# Transient statuses worth retrying with backoff.
+# Transient statuses worth retrying with backoff (then falling back to next model).
 _RETRY_STATUS = {429, 500, 502, 503, 504}
+# Statuses meaning "this model isn't usable here" — skip straight to the next model.
+_SKIP_STATUS = {404}
 
 from ..config import Settings
 from ..timeutils import now_iso
@@ -58,6 +60,10 @@ class GeminiAgent:
         self.timezone = timezone or settings.default_timezone
         self.followup_callback = followup_callback
         self.max_iterations = max_iterations
+        # Models to try in order; once one works we prefer it (avoids hammering an
+        # overloaded model on every turn).
+        self.models = [model] + [m for m in settings.gemini_fallback_models if m != model]
+        self._preferred_model: str | None = None
         self._tool: types.Tool | None = None
         self._tool_params: dict[str, set[str]] = {}
 
@@ -118,22 +124,42 @@ class GeminiAgent:
 
         return final_text or "Sorry, I lost my train of thought — could you say that again?"
 
-    async def _generate(self, contents, cfg, attempts: int = 4):
-        """Call Gemini with exponential backoff on transient (429/5xx) errors."""
-        delay = 1.0
-        for attempt in range(attempts):
-            try:
-                return await self.client.aio.models.generate_content(
-                    model=self.model, contents=contents, config=cfg
-                )
-            except genai_errors.APIError as exc:
-                code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-                if code in _RETRY_STATUS and attempt < attempts - 1:
-                    log.warning("Gemini %s, retrying in %.1fs", code, delay)
-                    await asyncio.sleep(delay)
-                    delay *= 2
-                    continue
-                raise
+    def _model_order(self) -> list[str]:
+        order = list(self.models)
+        if self._preferred_model and self._preferred_model in order:
+            order.remove(self._preferred_model)
+            order.insert(0, self._preferred_model)
+        return order
+
+    async def _generate(self, contents, cfg, attempts_per_model: int = 3):
+        """Call Gemini with backoff; on a transient 429/5xx, retry, then fall back
+        to the next configured model. Remembers the model that worked."""
+        last_exc: Exception | None = None
+        for model in self._model_order():
+            delay = 1.0
+            for attempt in range(attempts_per_model):
+                try:
+                    resp = await self.client.aio.models.generate_content(
+                        model=model, contents=contents, config=cfg
+                    )
+                    self._preferred_model = model
+                    return resp
+                except genai_errors.APIError as exc:
+                    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                    last_exc = exc
+                    if code in _SKIP_STATUS:
+                        log.warning("Gemini %s on %s (unavailable); trying next model", code, model)
+                        break  # don't retry a model that doesn't exist on this key
+                    if code not in _RETRY_STATUS:
+                        raise  # surface real errors (bad request, auth) immediately
+                    if attempt < attempts_per_model - 1:
+                        log.warning("Gemini %s on %s, retrying in %.1fs", code, model, delay)
+                        await asyncio.sleep(delay)
+                        delay = min(delay * 2, 8)
+                    else:
+                        log.warning("Gemini %s on %s exhausted; trying next model", code, model)
+        if last_exc:
+            raise last_exc
 
     # --- helpers -----------------------------------------------------------
     def _inject_defaults(self, name: str, args: dict[str, Any], session: Session) -> None:

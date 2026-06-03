@@ -41,9 +41,10 @@ docs/ARCHITECTURE.md
 ## Prerequisites
 
 - Python 3.11
-- A Google **service account** JSON key (`google-key.json`) with the Sheets + Calendar APIs enabled.
+- A Google **service account** JSON key (`google-key.json`) with the Sheets API enabled.
 - The target **Google Sheet** (Leads, Pets, Services, Appointments, BrandConfig) shared with the
   service account email as Editor.
+- A Google Calendar **OAuth Desktop client** JSON (`credentials.json`) with the Calendar API enabled.
 - A **Discord bot** token (enable the *Message Content Intent* in the Developer Portal).
 - A **Gemini** API key (Google AI Studio).
 
@@ -65,15 +66,17 @@ GEMINI_API_KEY=...
 GEMINI_MODEL=gemini-2.5-flash
 GOOGLE_SHEET_ID=...
 GOOGLE_SERVICE_ACCOUNT_FILE=/abs/path/to/google-key.json
-GOOGLE_CALENDAR_ID=primary          # service account's own calendar; or a shared calendar id
+GOOGLE_CALENDAR_CREDENTIALS_FILE=/abs/path/to/credentials.json
+GOOGLE_CALENDAR_TOKEN_FILE=token.pickle
+GOOGLE_CALENDAR_ID=primary          # OAuth-authorized user's primary calendar
 ```
 
 Verify the live sheet schema and the calendar:
 
 ```bash
 ./.venv/bin/python scripts/verify_sheets.py        # read-only: prints headers + sample rows
-./.venv/bin/python scripts/setup_calendar.py       # verifies (or provisions) the calendar
-# optional: surface bookings in your own calendar UI
+./.venv/bin/python scripts/setup_calendar.py       # first run opens browser OAuth, then verifies
+# optional: share the authorized user's bookings calendar with another Google account
 ./.venv/bin/python scripts/setup_calendar.py --share you@example.com
 ```
 
@@ -113,6 +116,8 @@ Or add it to Claude Desktop's `claude_desktop_config.json`:
       "env": {
         "GOOGLE_SHEET_ID": "<sheet id>",
         "GOOGLE_SERVICE_ACCOUNT_FILE": "/abs/path/to/google-key.json",
+        "GOOGLE_CALENDAR_CREDENTIALS_FILE": "/abs/path/to/credentials.json",
+        "GOOGLE_CALENDAR_TOKEN_FILE": "/abs/path/to/token.pickle",
         "GOOGLE_CALENDAR_ID": "primary",
         "GEMINI_API_KEY": "<not needed for the server, but harmless>"
       }
@@ -124,7 +129,7 @@ Or add it to Claude Desktop's `claude_desktop_config.json`:
 ## Tests (DeepEval)
 
 ```bash
-# Deterministic backbone — offline, no key needed (7 tests, incl. DeepEval ToolCorrectnessMetric)
+# Deterministic backbone — offline, no key needed (16 tests, incl. CalendarService OAuth checks)
 ./.venv/bin/python -m pytest evals -v
 
 # Add the LLM-quality layer — runs the real Gemini agent + Gemini-as-judge GEval

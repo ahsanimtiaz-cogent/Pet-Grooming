@@ -5,6 +5,10 @@
 *google-key*.json
 google-key.json
 service_account*.json
+credentials.json
+token.pickle
+*oauth*.json
+*calendar-token*.pickle
 
 # --- Python ---
 .venv/

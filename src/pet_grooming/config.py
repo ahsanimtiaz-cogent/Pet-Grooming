@@ -24,6 +24,13 @@ def _int(name: str, default: int) -> int:
         return default
 
 
+def _list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return tuple(item.strip() for item in raw.split(",") if item.strip())
+
+
 @dataclass(frozen=True)
 class Settings:
     # Discord host
@@ -31,9 +38,13 @@ class Settings:
     # Gemini
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
+    # Tried in order when the primary model returns a transient 503/UNAVAILABLE.
+    gemini_fallback_models: tuple[str, ...] = ("gemini-2.5-flash-lite", "gemini-flash-latest")
     # Google Sheets / Calendar
     google_sheet_id: str | None = None
     google_service_account_file: str | None = None
+    google_calendar_credentials_file: str = "credentials.json"
+    google_calendar_token_file: str = "token.pickle"
     google_calendar_id: str = "primary"
     # Behaviour tunables
     business_open_hour: int = 9
@@ -60,8 +71,15 @@ def load_settings() -> Settings:
         discord_token=os.environ.get("DISCORD_TOKEN") or None,
         gemini_api_key=os.environ.get("GEMINI_API_KEY") or None,
         gemini_model=os.environ.get("GEMINI_MODEL") or "gemini-2.5-flash",
+        gemini_fallback_models=_list(
+            "GEMINI_FALLBACK_MODELS", ("gemini-2.5-flash-lite", "gemini-flash-latest")
+        ),
         google_sheet_id=os.environ.get("GOOGLE_SHEET_ID") or None,
         google_service_account_file=os.environ.get("GOOGLE_SERVICE_ACCOUNT_FILE") or None,
+        google_calendar_credentials_file=(
+            os.environ.get("GOOGLE_CALENDAR_CREDENTIALS_FILE") or "credentials.json"
+        ),
+        google_calendar_token_file=os.environ.get("GOOGLE_CALENDAR_TOKEN_FILE") or "token.pickle",
         google_calendar_id=os.environ.get("GOOGLE_CALENDAR_ID") or "primary",
         business_open_hour=_int("BUSINESS_OPEN_HOUR", 9),
         business_close_hour=_int("BUSINESS_CLOSE_HOUR", 18),

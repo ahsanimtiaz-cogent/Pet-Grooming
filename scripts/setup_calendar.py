@@ -2,12 +2,13 @@
 """Provision / verify the Google Calendar used for bookings.
 
 Behaviour:
-  * If ``GOOGLE_CALENDAR_ID`` is set (default ``primary``), verify the service
-    account can access it and print its metadata.
-  * If it's empty, create a service-account-owned secondary calendar and write the
+  * First run uses ``GOOGLE_CALENDAR_CREDENTIALS_FILE`` to open a browser OAuth
+    consent flow and writes ``GOOGLE_CALENDAR_TOKEN_FILE``.
+  * If ``GOOGLE_CALENDAR_ID`` is set (default ``primary``), verify the OAuth user
+    can access it and print its metadata.
+  * If it's empty, create an OAuth-user-owned secondary calendar and write the
     new id back into ``.env``.
-  * ``--share you@example.com`` grants a human "make changes to events" so the
-    bookings show up in their Google Calendar UI (handy for a live demo).
+  * ``--share you@example.com`` grants another user "make changes to events".
   * ``--create`` forces creating a fresh secondary calendar even if an id is set.
 
 Usage:
@@ -48,7 +49,9 @@ def _write_env(key: str, value: str) -> None:
 
 def main() -> int:
     load_dotenv()
-    parser = argparse.ArgumentParser(description="Provision/verify the bookings calendar.")
+    parser = argparse.ArgumentParser(
+        description="Authorize and verify the OAuth user's bookings calendar."
+    )
     parser.add_argument("--share", metavar="EMAIL", help="share the calendar with this email")
     parser.add_argument("--name", default="Paws & Relax Bookings", help="name for a new calendar")
     parser.add_argument("--create", action="store_true", help="force-create a new secondary calendar")

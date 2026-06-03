@@ -12,9 +12,11 @@ The docstrings below ARE the tool descriptions the LLM sees — keep them crisp.
 """
 from __future__ import annotations
 
+from datetime import datetime
+
 from mcp.server.fastmcp import FastMCP
 
-from ..config import load_settings
+from ..config import Settings, load_settings
 from ..services.calendar_service import CalendarService
 from ..services.followup_service import IntentScheduler
 from ..services.sheets_service import SheetsRepo
@@ -26,13 +28,37 @@ server = mcp  # alias for `mcp dev` auto-detection
 _tools: GroomingTools | None = None
 
 
+class LazyCalendarBackend:
+    """Build CalendarService only when a calendar operation is actually used."""
+
+    def __init__(self, settings: Settings):
+        self._settings = settings
+        self._calendar: CalendarService | None = None
+
+    def _backend(self) -> CalendarService:
+        if self._calendar is None:
+            self._calendar = CalendarService(self._settings)
+        return self._calendar
+
+    def list_busy(self, date_iso: str, tz: str) -> list[tuple[datetime, datetime]]:
+        return self._backend().list_busy(date_iso, tz)
+
+    def create_event(
+        self, summary: str, start_iso: str, end_iso: str, description: str, tz: str
+    ) -> str:
+        return self._backend().create_event(summary, start_iso, end_iso, description, tz)
+
+    def delete_event(self, event_id: str) -> None:
+        self._backend().delete_event(event_id)
+
+
 def get_tools() -> GroomingTools:
     global _tools
     if _tools is None:
         settings = load_settings()
         _tools = GroomingTools(
             sheets=SheetsRepo(settings),
-            calendar=CalendarService(settings),
+            calendar=LazyCalendarBackend(settings),
             scheduler=IntentScheduler(),
             settings=settings,
         )
