@@ -90,11 +90,17 @@ spawns the MCP server as a stdio subprocess automatically.
 
 ### B. Standalone MCP demo (MCP Inspector / Claude Desktop)
 
-The same server, runnable on its own to demo each tool live:
+The same server, runnable on its own to demo each tool live. Launch the MCP
+Inspector directly (needs Node/`npx`, no `uv`):
 
 ```bash
-./.venv/bin/mcp dev src/pet_grooming/mcp_server/server.py
+npx @modelcontextprotocol/inspector ./.venv/bin/python -m pet_grooming.mcp_server.server
 ```
+
+> `mcp dev src/.../server.py` does **not** work here: it imports the file by path
+> (breaking package-relative imports) and shells out to `uv`. If you prefer it,
+> `pip install uv` and run `./.venv/bin/mcp dev server_app.py` (the top-level
+> launcher with absolute imports).
 
 Or add it to Claude Desktop's `claude_desktop_config.json`:
 
