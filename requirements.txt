@@ -1,0 +1,25 @@
+# --- MCP framework ---
+mcp>=1.2.0
+
+# --- LLM (Gemini) ---
+google-genai>=0.8.0
+
+# --- Discord host ---
+discord.py>=2.3.2
+
+# --- Google Sheets + Calendar ---
+gspread>=6.0.0
+google-auth>=2.27.0
+google-api-python-client>=2.120.0
+
+# --- Scheduling (follow-ups) ---
+APScheduler>=3.10.4
+
+# --- Config / utils ---
+python-dotenv>=1.0.1
+pydantic>=2.6.0
+
+# --- Evals ---
+deepeval>=1.0.0
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
